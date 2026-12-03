@@ -138,6 +138,16 @@ capture quotas and audit path. A failure to save a completed action remains an
 uncertain delivery outcome; it must not invite an automatic repeat of the action.
 Saved provider content remains untrusted.
 
+For the Parallel Search catalog's web-search tool on the MCP gateway endpoint,
+results above a 16 KiB encoded response budget use a bounded search preview.
+The preview retains ranked, unmodified source URLs, titles, publication dates
+when supplied, short verbatim excerpt prefixes, and explicit omission and
+truncation counts. Follow a relevant URL with the assigned fetch tool for more
+evidence. The preview is not a complete page or an exhaustive search. The
+gateway records the original validated result hash and size before formatting
+the response. Small search results and other tools keep their existing contract;
+this change does not grant file or shell access.
+
 Connected tool names reserve the `mcp__paperclip-assigned__` provider prefix
 within the 128-character limit. Short existing names stay compatible. Longer
 names use a readable prefix and a stable hash of the connection, application,

@@ -138,6 +138,20 @@ capture quotas and audit path. A failure to save a completed action remains an
 uncertain delivery outcome; it must not invite an automatic repeat of the action.
 Saved provider content remains untrusted.
 
+
+For MCP gateway protocol `tools/call` responses (not the internal execution API),
+when a successful normalized MCP result contains exactly one text block whose
+JSON object equals the provider's structured content, the gateway returns the
+original text block and the provider object at the top-level `structuredContent`.
+Execution transport and local-process metadata are available under
+`_meta["paperclip/tool-execution"]`. This avoids nesting a second copy of the
+provider text inside structured content. Clients reading the legacy nested
+`structuredContent.structuredContent` envelope must account for this shape.
+Non-equivalent, unknown, non-text, multi-block and error results retain the
+existing behavior. This changes delivery only, after policy and redaction; the
+original execution result and audit are unchanged. Truly large single-copy
+payloads can still exceed a client's own token limit.
+
 Connected tool names reserve the `mcp__paperclip-assigned__` provider prefix
 within the 128-character limit. Short existing names stay compatible. Longer
 names use a readable prefix and a stable hash of the connection, application,

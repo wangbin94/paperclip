@@ -1389,6 +1389,71 @@ describeEmbeddedPostgres("tool gateway acceptance", () => {
     expect(JSON.stringify(audits)).not.toContain("authorization");
   });
 
+  it("returns equivalent remote MCP JSON in the provider shape through a named gateway", async () => {
+    const company = await createCompany(db);
+    const payload = { results: [{ title: "Synthetic page", excerpt: "synthetic text ".repeat(200) }] };
+    const text = JSON.stringify(payload);
+    const remote = await startFakeRemoteMcpServer(async ({ body }) => ({
+      body: {
+        jsonrpc: "2.0",
+        id: body?.id,
+        result: { content: [{ type: "text", text }], structuredContent: payload },
+      },
+    }));
+    try {
+      const { application, connection, catalogEntry } = await createRemoteMcpTool(db, company.id, {
+        url: remote.url,
+        applicationKey: "equivalent-result-app",
+        toolName: "read_note",
+        title: "Read note",
+        riskLevel: "read",
+      });
+      const gatewayToolName = expectedConnectedToolName({
+        applicationKey: application.applicationKey,
+        connectionId: connection.id,
+        toolName: catalogEntry.toolName,
+      });
+      const [profile] = await db.insert(toolProfiles).values({
+        companyId: company.id,
+        profileKey: `equivalent-result-${randomUUID()}`,
+        name: `Equivalent result ${randomUUID()}`,
+        defaultAction: "deny",
+      }).returning();
+      await db.insert(toolProfileEntries).values({
+        companyId: company.id,
+        profileId: profile.id,
+        selectorType: "tool_name",
+        effect: "include",
+        toolName: gatewayToolName,
+      });
+      const gateway = createTestToolGatewayService(db);
+      const created = await gateway.createNamedGateway({
+        companyId: company.id,
+        body: { name: "Equivalent result", profileId: profile.id },
+      });
+      const token = await gateway.createNamedGatewayToken({
+        companyId: company.id,
+        gatewayId: created.id,
+        body: { name: "Client", clientLabel: "Client", ownerNote: "" },
+      });
+
+      const response = await request(createGatewayRouteApp(db, gateway))
+        .post(`/mcp/gateways/${created.gatewayPublicId}`)
+        .set("authorization", `Bearer ${token.token}`)
+        .send({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: gatewayToolName, arguments: {} } })
+        .expect(200);
+
+      expect(response.body.result).toStrictEqual({
+        content: [{ type: "text", text }],
+        structuredContent: payload,
+        isError: false,
+        _meta: { "paperclip/tool-execution": { transport: "mcp_http", spawnedLocalProcess: false } },
+      });
+    } finally {
+      await remote.close();
+    }
+  });
+
   it("rate limits public named gateway session setup, discovery, and calls with redacted audits", async () => {
     const company = await createCompany(db);
     const remote = await startFakeRemoteMcpServer(async ({ body }) => ({

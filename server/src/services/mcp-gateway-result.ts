@@ -1,5 +1,7 @@
 // Model-facing MCP serialization. The gateway has already authorized,
 // validated/redacted and recorded the original provider result before this runs.
+import { equivalentMcpGatewayToolResult } from "./mcp-gateway-tool-result.js";
+
 const MAX_PREVIEW_BYTES = 16 * 1024;
 const PARALLEL_SEARCH = /^mcp\.app-gallery-parallel-search-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}-[0-9a-f]{8}:web-search$/i;
 const MAX_RESULTS = 20;
@@ -61,9 +63,9 @@ function previewRow(value: unknown, rank: number): SearchPreviewRow | null {
   };
 }
 
-/** Keep the historical response for every other tool and for small search
- * results. Only the known Parallel catalog search tool gets a bounded preview
- * of oversized results. No tool calls, new permissions or writes here. */
+/** Keep the deployed search behavior and small responses. For other oversized
+ * equivalent MCP results restore the provider shape without losing content.
+ * Only the known Parallel catalog search tool gets a bounded preview. No tool calls, new permissions or writes here. */
 export function formatMcpGatewayResult(name: string, result: unknown, invocationId?: string) {
   const resultRecord = record(result);
   const data = record(resultRecord?.data);
@@ -74,7 +76,15 @@ export function formatMcpGatewayResult(name: string, result: unknown, invocation
     structuredContent: resultRecord?.data ?? null,
     isError: false,
   };
-  if (!PARALLEL_SEARCH.test(name) || bytes(original) <= MAX_PREVIEW_BYTES) return original;
+  // Preserve the deployed search projection and small-result wire contract.
+  // On this release backport only, apply lossless normalization to large
+  // non-search results; do not change unrelated small tool responses.
+  if (!PARALLEL_SEARCH.test(name)) {
+    return bytes(original) > MAX_PREVIEW_BYTES
+      ? equivalentMcpGatewayToolResult(result) ?? original
+      : original;
+  }
+  if (bytes(original) <= MAX_PREVIEW_BYTES) return original;
 
   const source = record(data?.structuredContent);
   const searchId = source?.search_id;

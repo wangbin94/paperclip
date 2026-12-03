@@ -27,6 +27,43 @@ describe("MCP gateway model-facing result delivery", () => {
     }
   });
 
+  it("restores the canonical provider shape for large equivalent non-search results", () => {
+    const old = providerResult(rows(10));
+    const input = { ...old, data: { ...old.data, spawnedLocalProcess: false } };
+    const before = structuredClone(input);
+    for (const name of [parallel.replace("web-search", "web-fetch"), "mcp.other:read"]) {
+      const output = formatMcpGatewayResult(name, input);
+      expect(output).toEqual({
+        content: [{ type: "text", text: input.content }],
+        structuredContent: input.data.structuredContent,
+        isError: false,
+        _meta: { "paperclip/tool-execution": { transport: "mcp_http", spawnedLocalProcess: false } },
+      });
+      expect(input).toEqual(before);
+    }
+  });
+
+  it("preserves small equivalent, divergent and unknown result contracts", () => {
+    const small = providerResult(rows(1, "short"));
+    const large = providerResult(rows(10));
+    const withMeta = (result: typeof small) => ({
+      ...result, data: { ...result.data, spawnedLocalProcess: false },
+    });
+    const input = withMeta(large);
+    for (const v of [
+      withMeta(small),
+      { ...input, data: { ...input.data, structuredContent: { ...input.data.structuredContent, changed: true } } },
+      { ...input, data: { ...input.data, isError: true } },
+      { ...input, extra: true },
+    ]) {
+      expect(formatMcpGatewayResult("mcp.other:read", v)).toEqual({
+        content: [{ type: "text", text: v.content }],
+        structuredContent: v.data,
+        isError: false,
+      });
+    }
+  });
+
   it("keeps all ten ranked URLs from a representative oversized response within the serialized bound", () => {
     const originals = rows(10);
     const input = providerResult(originals);

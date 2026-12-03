@@ -138,6 +138,19 @@ capture quotas and audit path. A failure to save a completed action remains an
 uncertain delivery outcome; it must not invite an automatic repeat of the action.
 Saved provider content remains untrusted.
 
+
+Release backport: non-search MCP responses whose legacy encoded envelope
+exceeds 16 KiB can use the canonical provider shape if the successful normalized
+result has the exact known MCP envelope and the sole text block is a JSON object
+deep-equal to the provider structured content. This is lossless normalization,
+not truncation. Small and divergent/unknown/error responses retain the legacy
+shape. The existing Parallel search preview remains unchanged.
+For eligible results transport and local-process metadata move to
+`_meta["paperclip/tool-execution"]`; readers of the legacy nested structured
+content must account for the shape change. The original gateway execution and
+audit result are unchanged. The size gate does not guarantee that genuinely
+large canonical payloads fit every client.
+
 For the Parallel Search catalog's web-search tool on the MCP gateway endpoint,
 results above a 16 KiB encoded response budget use a bounded search preview.
 The preview retains ranked, unmodified source URLs, titles, publication dates
